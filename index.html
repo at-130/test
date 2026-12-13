@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#080b10">
+<title>DRIFT LAB — Drift Simulator</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b10;color:#fff;touch-action:none}
+#game{position:fixed;inset:0;background:#080b10}canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:absolute;inset:0;pointer-events:none}
+.top{position:absolute;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.glass{background:linear-gradient(135deg,#071019d9,#101923b8);border:1px solid #ffffff25;box-shadow:0 8px 28px #0005;backdrop-filter:blur(12px);border-radius:12px;padding:8px 12px}
+.brand{font-size:10px;letter-spacing:3px;color:#ff8556;font-weight:900}.sub{font-size:8px;color:#9daab4;letter-spacing:1px}
+.metric{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums}
+.speed{font-size:27px;font-weight:800;line-height:1.05}.unit{font-size:10px;color:#9caab5}
+.readout{font-size:10px;color:#9caab5}.readout b{color:#fff;font-size:15px}
+.actions{display:flex;gap:6px;pointer-events:auto}.uiBtn{border:1px solid #ffffff35;background:#111b25d9;color:#fff;border-radius:9px;padding:9px 11px;font-size:10px;font-weight:800;letter-spacing:.5px}
+#controls{position:absolute;inset:0;pointer-events:none}
+.pad{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));display:flex;gap:9px;align-items:flex-end;pointer-events:auto}
+#steering{left:max(14px,env(safe-area-inset-left))}
+#pedals{right:max(14px,env(safe-area-inset-right))}
+.ctrl{min-width:68px;height:65px;border:1px solid #ffffff55;border-radius:13px;background:linear-gradient(145deg,#17232de8,#070c12e8);box-shadow:0 7px 20px #0008;color:#fff;font-weight:900;font-size:11px;letter-spacing:.5px;touch-action:none;user-select:none;-webkit-user-select:none}
+.ctrl.big{height:83px;min-width:75px}.ctrl small{display:block;font-size:8px;color:#aab6bf;margin-top:4px}
+.ctrl.down{background:linear-gradient(145deg,#d65b31,#87351f);border-color:#ffb18c;transform:scale(.97)}
+#centerControls{position:absolute;bottom:max(17px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:auto}
+#nitro{border-color:#65c8ff;color:#8bd9ff}
+#status{position:absolute;left:50%;top:76px;transform:translateX(-50%);font-size:10px;letter-spacing:2px;color:#ffd0b7;text-shadow:0 2px 8px #000;white-space:nowrap}
+#menu{position:absolute;inset:0;background:#05090df2;z-index:5;overflow:auto;padding:18px;display:none}
+#menu.open{display:block}.menuHead{display:flex;justify-content:space-between;align-items:center;position:sticky;top:-18px;background:#080d13ee;padding:8px 0;z-index:2}
+.tabs{display:flex;gap:5px;flex-wrap:wrap;margin:14px 0}.tab{padding:9px 12px;border-radius:8px;background:#17212a;color:#aab6bf;border:1px solid #ffffff18;font-size:11px}.tab.active{background:#a94427;color:white}
+.row{padding:10px 2px;border-bottom:1px solid #ffffff18}.row label{display:flex;justify-content:space-between;font-size:12px;color:#dce3e8}.row output{color:#ff9b70;font-family:monospace}.row input{width:100%;accent-color:#e76a3d;margin-top:8px}
+.note{font-size:10px;line-height:1.6;color:#8e9ba5}
+#rotate{display:none;position:absolute;inset:0;background:#080b10;z-index:10;align-items:center;justify-content:center;text-align:center;padding:25px}
+@media(orientation:portrait){#rotate{display:flex}}
+@media(max-height:430px){.ctrl{height:55px;min-width:62px}.ctrl.big{height:70px}.glass{padding:6px 9px}.speed{font-size:23px}#status{top:65px}}
+</style>
+</head>
+<body>
+<div id="game"><canvas id="view"></canvas></div>
+<div id="hud">
+ <div class="top">
+  <div class="glass"><div class="brand">DRIFT LAB</div><div class="sub">REALTIME DRIVING SIMULATOR</div></div>
+  <div class="glass"><div class="sub">SPEED</div><div class="speed metric"><span id="speed">0</span><span class="unit"> km/h</span></div></div>
+  <div class="glass"><div class="readout">RPM　<b class="metric" id="rpm">850</b></div><div class="readout">GEAR　<b id="gear">N</b></div><div class="readout">ANGLE　<b class="metric" id="angle">0°</b></div></div>
+  <div class="actions"><button class="uiBtn" id="audioBtn">SOUND OFF</button><button class="uiBtn" id="garageBtn">SETUP</button><button class="uiBtn" id="pauseBtn">Ⅱ</button></div>
+ </div>
+ <div id="status">READY TO DRIVE</div>
+ <div id="controls">
+  <div class="pad" id="steering">
+   <button class="ctrl big" data-key="left">◀<small>STEER LEFT</small></button>
+   <button class="ctrl big" data-key="right">▶<small>STEER RIGHT</small></button>
+  </div>
+  <div id="centerControls"><button class="uiBtn" id="resetBtn">RESET</button><button class="uiBtn" id="cameraBtn">CAMERA</button><button class="uiBtn" id="nitro">N₂O</button></div>
+  <div class="pad" id="pedals">
+   <button class="ctrl" data-key="handbrake">HANDBRAKE</button>
+   <button class="ctrl" data-key="brake">BRAKE</button>
+   <button class="ctrl big" data-key="throttle">ACCEL<small>THROTTLE</small></button>
+  </div>
+ </div>
+</div>
+<div id="menu">
+ <div class="menuHead"><div><div class="brand">DRIFT LAB / GARAGE</div><b>VEHICLE SETUP</b></div><button class="uiBtn" id="closeGarage">CLOSE ✕</button></div>
+ <div class="tabs" id="tabs">
+  <button class="tab active" data-tab="engine">ENGINE</button><button class="tab" data-tab="drive">DRIVETRAIN</button><button class="tab" data-tab="chassis">CHASSIS</button><button class="tab" data-tab="tires">TIRES</button><button class="tab" data-tab="boost">NITRO</button>
+ </div>
+ <div id="settings"></div>
+ <div style="display:flex;gap:8px;margin-top:15px"><button class="uiBtn" id="defaults">DEFAULT</button><button class="uiBtn" id="apply" style="background:#a94427;flex:1">APPLY</button></div>
+ <p class="note">設定値は簡易車両モデルに反映されます。高出力・低リアグリップの組み合わせはスピンしやすくなります。実車の計測データに基づく完全な車両物理ではありません。</p>
+</div>
+<div id="rotate"><div><div style="font-size:35px">↻</div><b>横画面でプレイしてください</b><p class="note">iPhoneを横向きに回転してください。</p></div></div>
+<script>
+(()=>{'use strict';
+const $=id=>document.getElementById(id),canvas=$('view'),ctx=canvas.getContext('2d',{alpha:false,desynchronized:true});
+const keys={left:false,right:false,throttle:false,brake:false,handbrake:false,nitro:false};
+const base={power:480,torque:620,rev:8200,final:3.9,diff:72,frontGrip:92,rearGrip:68,steering:60,suspension:58,weight:1420,camber:-2.5,boost:55};
+let cfg={...base},w=0,h=0,dpr=1,last=0,acc=0,paused=false,camera=0,score=0;
+let car={v:0,vy:0,yaw:0,heading:0,steer:0,x:0,rpm:850,gear:1,angle:0,nitro:100,g:0};
+let audioCtx=null,master=null,engineOsc=null,engineFilter=null,engineGain=null,subOsc=null,subGain=null,noiseSource=null,noiseFilter=null,noiseGain=null,audioEnabled=false;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t;
+function resize(){const r=canvas.getBoundingClientRect();dpr=Math.min(window.devicePixelRatio||1,2);w=r.width;h=r.height;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0)}
+new ResizeObserver(resize).observe(canvas);window.addEventListener('resize',resize);resize();
+function initAudio(){
+ if(audioCtx){if(audioCtx.state==='suspended')audioCtx.resume();return}
+ const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+ audioCtx=new AC();master=audioCtx.createGain();master.gain.value=0;master.connect(audioCtx.destination);
+ engineOsc=audioCtx.createOscillator();engineOsc.type='sawtooth';engineFilter=audioCtx.createBiquadFilter();engineFilter.type='lowpass';engineFilter.frequency.value=450;engineGain=audioCtx.createGain();engineGain.gain.value=0;
+ engineOsc.connect(engineFilter);engineFilter.connect(engineGain);engineGain.connect(master);engineOsc.start();
+ subOsc=audioCtx.createOscillator();subOsc.type='triangle';subGain=audioCtx.createGain();subGain.gain.value=0;subOsc.connect(subGain);subGain.connect(master);subOsc.start();
+ const buffer=audioCtx.createBuffer(1,audioCtx.sampleRate*2,audioCtx.sampleRate),data=buffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+ noiseSource=audioCtx.createBufferSource();noiseSource.buffer=buffer;noiseSource.loop=true;noiseFilter=audioCtx.createBiquadFilter();noiseFilter.type='bandpass';noiseFilter.frequency.value=1700;noiseGain=audioCtx.createGain();noiseGain.gain.value=0;noiseSource.connect(noiseFilter);noiseFilter.connect(noiseGain);noiseGain.connect(master);noiseSource.start();
+}
+function audioUpdate(){
+ if(!audioCtx||audioCtx.state!=='running')return;
+ const now=audioCtx.currentTime,rpm=car.rpm;
+ engineOsc.frequency.setTargetAtTime(28+rpm/34,now,.035);engineFilter.frequency.setTargetAtTime(300+rpm*.12,now,.06);
+ engineGain.gain.setTargetAtTime(audioEnabled?.075:0,now,.05);
+ subOsc.frequency.setTargetAtTime(25+rpm/65,now,.04);subGain.gain.setTargetAtTime(audioEnabled?.025:0,now,.05);
+ const skid=clamp((Math.abs(car.angle)-9)/42,0,1)*clamp(car.v/8,0,1);
+ noiseGain.gain.setTargetAtTime(audioEnabled?skid*.13:0,now,.08);
+ noiseFilter.frequency.setTargetAtTime(900+Math.abs(car.vy)*90,now,.08);
+ master.gain.setTargetAtTime(audioEnabled?.65:0,now,.08);
+}
+function reset(){car={v:0,vy:0,yaw:0,heading:0,steer:0,x:0,rpm:850,gear:1,angle:0,nitro:100,g:0};score=0}
+function physics(dt){
+ const throttle=keys.throttle?1:0,brake=keys.brake?1:0,hand=keys.handbrake?1:0;
+ const steerInput=(keys.right?1:0)-(keys.left?1:0);
+ car.steer=mix(car.steer,steerInput,1-Math.exp(-dt*(cfg.steering/18+2.2)));
+ const mass=cfg.weight/1420,power=cfg.power/480;
+ const boost=keys.nitro&&car.nitro>0&&throttle?1+cfg.boost/100*.8:1;
+ if(keys.nitro&&throttle&&car.nitro>0)car.nitro=Math.max(0,car.nitro-dt*19);else car.nitro=Math.min(100,car.nitro+dt*2.2);
+ car.v+=throttle*8.2*power*boost/mass*dt;
+ car.v-=brake*(17+car.v*.17)*dt;car.v-=car.v*(.025+car.v*.00045)*dt;car.v=clamp(car.v,0,92*Math.sqrt(power/mass));
+ const speedKmh=car.v*3.6,steerAngle=car.steer*.52/(1+car.v*.055);
+ const rearGrip=cfg.rearGrip/100,frontGrip=cfg.frontGrip/100;
+ const targetYaw=car.v*steerAngle/2.75*(.82+(1-rearGrip)*1.2)*(hand?1.9:1);
+ car.yaw=mix(car.yaw,targetYaw,1-Math.exp(-dt*(2.1+cfg.diff/33)*(hand?1.2:1)));
+ const lateralAccel=car.v*car.yaw;
+ car.vy+=Math.sin(car.yaw-car.heading)*car.v*dt*1.8;
+ const rearStability=(hand?.22:1)*rearGrip*(cfg.suspension/58);
+ car.vy-=car.vy*(1.1+rearStability*2.5)*dt;
+ car.vy=clamp(car.vy,-car.v*.9,car.v*.9);
+ car.heading+=car.yaw*dt;
+ car.x+=car.vy*dt;
+ car.x=clamp(car.x,-16,16);
+ car.angle=clamp(Math.atan2(car.vy,Math.max(car.v,.3))*180/Math.PI+car.steer*12,-90,90);
+ car.g=clamp(Math.abs(lateralAccel)/9.81,0,3);
+ const wheelRPM=car.v*cfg.final*cfg.power/55;
+ car.rpm=clamp(850+wheelRPM*(4.2/car.gear),850,cfg.rev);
+ if(car.rpm>cfg.rev*.94&&car.gear<6)car.gear++;
+ if(car.rpm<2500&&car.gear>1)car.gear--;
+ if(Math.abs(car.angle)>10&&speedKmh>20)score+=dt*Math.abs(car.angle)*speedKmh*.035;
+}
+let trackTexture;
+function makeTrackTexture(){
+ const c=document.createElement('canvas');c.width=512;c.height=512;const x=c.getContext('2d');
+ x.fillStyle='#35393a';x.fillRect(0,0,512,512);
+ for(let i=0;i<18000;i++){const v=35+Math.random()*35;x.fillStyle=`rgba(${v},${v},${v},${Math.random()*.22})`;x.fillRect(Math.random()*512,Math.random()*512,1+Math.random()*2,1+Math.random()*2)}
+ for(let i=0;i<80;i++){x.strokeStyle=`rgba(10,10,10,${Math.random()*.2})`;x.lineWidth=Math.random()*2;x.beginPath();x.moveTo(Math.random()*512,Math.random()*512);x.lineTo(Math.random()*512,Math.random()*512);x.stroke()}
+ return c;
+}
+trackTexture=makeTrackTexture();
+function road(){
+ const horizon=h*.34,vanish=w/2+Math.sin(car.heading*.3)*w*.09;
+ const sky=ctx.createLinearGradient(0,0,0,horizon);sky.addColorStop(0,'#101b29');sky.addColorStop(.65,'#71818c');sky.addColorStop(1,'#a0a6a1');ctx.fillStyle=sky;ctx.fillRect(0,0,w,horizon);
+ const ground=ctx.createLinearGradient(0,horizon,0,h);ground.addColorStop(0,'#4d594c');ground.addColorStop(1,'#202a24');ctx.fillStyle=ground;ctx.fillRect(0,horizon,w,h-horizon);
+ // distant hills
+ for(let j=0;j<3;j++){ctx.beginPath();ctx.moveTo(0,horizon);for(let x=0;x<=w;x+=12){let y=horizon-12-j*15+Math.sin(x*.008+j*2+car.x*.05)*12+Math.sin(x*.021+j)*6;ctx.lineTo(x,y)}ctx.lineTo(w,horizon);ctx.fillStyle=['#45564e','#394a40','#2d3c34'][j];ctx.fill()}
+ const segments=100;
+ for(let i=segments;i>=0;i--){
+  const z=i/segments,near=1-z;
+  const y=horizon+near*near*(h-horizon),y2=horizon+Math.pow(1-(i+1)/segments,2)*(h-horizon);
+  const half=w*.52*Math.pow(near,1.15)+1,half2=w*.52*Math.pow(1-(i+1)/segments,1.15)+1;
+  const curve=(Math.sin((i+car.x*.12)*.025)*.25+Math.sin((i+car.x*.035)*.009)*.5)*w*.25;
+  const curve2=(Math.sin((i+1+car.x*.12)*.025)*.25+Math.sin((i+1+car.x*.035)*.009)*.5)*w*.25;
+  const cx=vanish+curve-car.x*w*.018, cx2=vanish+curve2-car.x*w*.018;
+  const stripe=(Math.floor((i+Math.floor(score*.02))/7)%2)===0;
+  ctx.fillStyle=stripe?'#373b3d':'#323638';ctx.beginPath();ctx.moveTo(cx-half,y);ctx.lineTo(cx+half,y);ctx.lineTo(cx2+half2,y2);ctx.lineTo(cx2-half2,y2);ctx.fill();
+  const edge=Math.max(1,half*.025);
+  ctx.fillStyle=stripe?'#e8e3d5':'#b64c39';ctx.fillRect(cx-half,y,edge,Math.max(1,y2-y));ctx.fillRect(cx+half-edge,y,edge,Math.max(1,y2-y));
+  if(i%5===0){ctx.fillStyle='#c7c8c0';ctx.fillRect(cx-half*.34,y,Math.max(1,half*.012),Math.max(1,y2-y));ctx.fillRect(cx+half*.34,y,Math.max(1,half*.012),Math.max(1,y2-y))}
+ }
+ // subtle vignette
+ const vg=ctx.createRadialGradient(w/2,h*.55,h*.1,w/2,h*.55,h*.8);vg.addColorStop(.5,'transparent');vg.addColorStop(1,'#0008');ctx.fillStyle=vg;ctx.fillRect(0,0,w,h);
+}
+function carDraw(){
+ const scale=Math.min(w/700,h/420)*1.05,cx=w/2-car.x*w*.022,cy=h*.79;
+ ctx.save();ctx.translate(cx,cy);ctx.rotate(-car.yaw*.28);
+ // shadow
+ ctx.fillStyle='#0009';ctx.beginPath();ctx.ellipse(0,14*scale,110*scale,43*scale,0,0,Math.PI*2);ctx.fill();
+ // tires with sidewall and rims
+ for(const x of [-77,77])for(const y of [-39,45]){
+  ctx.save();ctx.translate(x*scale,y*scale);ctx.rotate(y<0?car.steer*.28:0);
+  ctx.fillStyle='#090b0c';ctx.beginPath();ctx.roundRect(-17*scale,-27*scale,34*scale,54*scale,7*scale);ctx.fill();
+  ctx.strokeStyle='#4e5558';ctx.lineWidth=2*scale;ctx.beginPath();ctx.ellipse(0,0,10*scale,18*scale,0,0,Math.PI*2);ctx.stroke();
+  ctx.strokeStyle='#aeb7bb';ctx.lineWidth=2*scale;for(let k=0;k<5;k++){ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(k*Math.PI*2/5)*9*scale,Math.sin(k*Math.PI*2/5)*16*scale);ctx.stroke()}
+  ctx.restore();
+ }
+ // aerodynamic body silhouette
+ const body=ctx.createLinearGradient(-90*scale,-20*scale,90*scale,35*scale);body.addColorStop(0,'#252d34');body.addColorStop(.25,'#9eaab0');body.addColorStop(.48,'#e3e8e9');body.addColorStop(.7,'#69757d');body.addColorStop(1,'#171e24');
+ ctx.fillStyle=body;ctx.beginPath();ctx.moveTo(-82*scale,-47*scale);ctx.quadraticCurveTo(-70*scale,-68*scale,-37*scale,-70*scale);ctx.lineTo(38*scale,-70*scale);ctx.quadraticCurveTo(72*scale,-65*scale,83*scale,-40*scale);ctx.lineTo(91*scale,37*scale);ctx.quadraticCurveTo(75*scale,65*scale,45*scale,68*scale);ctx.lineTo(-46*scale,68*scale);ctx.quadraticCurveTo(-78*scale,60*scale,-91*scale,32*scale);ctx.closePath();ctx.fill();
+ // roof / rear glass
+ ctx.fillStyle='#101b24';ctx.beginPath();ctx.moveTo(-53*scale,-52*scale);ctx.quadraticCurveTo(-35*scale,-84*scale,0,-83*scale);ctx.quadraticCurveTo(40*scale,-82*scale,56*scale,-50*scale);ctx.lineTo(44*scale,8*scale);ctx.lineTo(-45*scale,8*scale);ctx.closePath();ctx.fill();
+ const glass=ctx.createLinearGradient(-35*scale,-75*scale,40*scale,5*scale);glass.addColorStop(0,'#8399a5');glass.addColorStop(.35,'#253d4a');glass.addColorStop(1,'#0a151e');ctx.fillStyle=glass;ctx.beginPath();ctx.moveTo(-45*scale,-52*scale);ctx.lineTo(-30*scale,-72*scale);ctx.lineTo(28*scale,-72*scale);ctx.lineTo(47*scale,-51*scale);ctx.lineTo(38*scale,2*scale);ctx.lineTo(-39*scale,2*scale);ctx.fill();
+ ctx.strokeStyle='#171c20';ctx.lineWidth=4*scale;ctx.beginPath();ctx.moveTo(0,-73*scale);ctx.lineTo(0,3*scale);ctx.stroke();
+ // front fascia, headlights, grille
+ ctx.fillStyle='#11191f';ctx.beginPath();ctx.moveTo(-65*scale,42*scale);ctx.lineTo(-48*scale,57*scale);ctx.lineTo(48*scale,57*scale);ctx.lineTo(66*scale,42*scale);ctx.lineTo(56*scale,25*scale);ctx.lineTo(-56*scale,25*scale);ctx.fill();
+ ctx.fillStyle='#dce9e8';ctx.shadowColor='#d9f5ff';ctx.shadowBlur=12*scale;ctx.fillRect(-72*scale,28*scale,24*scale,6*scale);ctx.fillRect(48*scale,28*scale,24*scale,6*scale);ctx.shadowBlur=0;
+ ctx.fillStyle='#e65c3f';ctx.fillRect(-82*scale,-39*scale,10*scale,22*scale);ctx.fillRect(72*scale,-39*scale,10*scale,22*scale);
+ // spoiler
+ ctx.fillStyle='#11171b';ctx.fillRect(-78*scale,-55*scale,156*scale,5*scale);ctx.fillRect(-67*scale,-59*scale,5*scale,13*scale);ctx.fillRect(62*scale,-59*scale,5*scale,13*scale);
+ // reflections
+ ctx.strokeStyle='#ffffff70';ctx.lineWidth=1.5*scale;ctx.beginPath();ctx.moveTo(-67*scale,-34*scale);ctx.quadraticCurveTo(-73*scale,0,-67*scale,30*scale);ctx.stroke();
+ ctx.restore();
+}
+function render(){
+ road();carDraw();
+ $('speed').textContent=Math.round(car.v*3.6);$('rpm').textContent=Math.round(car.rpm).toLocaleString();$('gear').textContent=car.v<.5?'N':car.gear;$('angle').textContent=Math.round(car.angle)+'°';
+ $('status').textContent=paused?'PAUSED':Math.abs(car.angle)>12&&car.v>5?'DRIFTING':keys.handbrake?'HANDBRAKE':keys.nitro?'NITRO BOOST':'READY TO DRIVE';
+}
+function frame(t){
+ requestAnimationFrame(frame);if(paused){last=t;return}if(!last)last=t;
+ const elapsed=Math.min((t-last)/1000,.05);last=t;acc+=elapsed;const dt=1/120;let n=0;
+ while(acc>=dt&&n<10){physics(dt);acc-=dt;n++}render();audioUpdate();
+}
+requestAnimationFrame(frame);
+document.querySelectorAll('[data-key]').forEach(btn=>{
+ const k=btn.dataset.key;
+ const down=e=>{e.preventDefault();initAudio();keys[k]=true;btn.classList.add('down');try{btn.setPointerCapture(e.pointerId)}catch{}};
+ const up=e=>{e.preventDefault();keys[k]=false;btn.classList.remove('down')};
+ btn.addEventListener('pointerdown',down);['pointerup','pointercancel','lostpointercapture'].forEach(ev=>btn.addEventListener(ev,up));
+});
+$('nitro').addEventListener('pointerdown',e=>{e.preventDefault();initAudio();keys.nitro=true;$('nitro').classList.add('down')});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>$('nitro').addEventListener(ev,()=>{keys.nitro=false;$('nitro').classList.remove('down')}));
+$('audioBtn').onclick=()=>{initAudio();audioEnabled=!audioEnabled;$('audioBtn').textContent=audioEnabled?'SOUND ON':'SOUND OFF';if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume()};
+$('pauseBtn').onclick=()=>{paused=!paused;$('pauseBtn').textContent=paused?'▶':'Ⅱ';if(paused)Object.keys(keys).forEach(k=>keys[k]=false);last=0};
+$('resetBtn').onclick=reset;$('cameraBtn').onclick=()=>{camera=(camera+1)%3;document.body.dataset.camera=camera};
+$('garageBtn').onclick=()=>$('menu').classList.add('open');$('closeGarage').onclick=()=>$('menu').classList.remove('open');
+const schema={
+ engine:[['power','MAX POWER','hp',150,1400,10],['torque','MAX TORQUE','Nm',200,1800,10],['rev','REV LIMIT','rpm',4000,12000,100]],
+ drive:[['final','FINAL DRIVE','',2,6,.1],['diff','LSD LOCK','%',0,100,1]],
+ chassis:[['steering','STEERING RESPONSE','%',15,100,1],['suspension','SPRING STIFFNESS','%',10,100,1],['weight','VEHICLE WEIGHT','kg',850,2200,10],['camber','CAMBER','deg',-10,2,.5]],
+ tires:[['frontGrip','FRONT GRIP','%',30,150,1],['rearGrip','REAR GRIP','%',20,150,1]],
+ boost:[['boost','NITRO POWER','%',0,150,1]]
+};
+function showTab(tab){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));const box=$('settings');box.innerHTML='';schema[tab].forEach(([key,name,unit,min,max,step])=>{const row=document.createElement('div');row.className='row';const label=document.createElement('label'),a=document.createElement('span'),out=document.createElement('output');a.textContent=name;out.textContent=cfg[key]+' '+unit;label.append(a,out);const input=document.createElement('input');input.type='range';input.min=min;input.max=max;input.step=step;input.value=cfg[key];input.oninput=()=>{cfg[key]=Number(input.value);out.textContent=cfg[key]+' '+unit};row.append(label,input);box.append(row)})}
+$('tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)showTab(b.dataset.tab)};$('defaults').onclick=()=>{cfg={...base};showTab(document.querySelector('.tab.active').dataset.tab)};$('apply').onclick=()=>$('menu').classList.remove('open');showTab('engine');
+document.addEventListener('visibilitychange',()=>{if(document.hidden){Object.keys(keys).forEach(k=>keys[k]=false);paused=true;$('pauseBtn').textContent='▶'}});
+window.addEventListener('keydown',e=>{const map={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'throttle',ArrowDown:'brake',' ':'handbrake'};if(map[e.key])keys[map[e.key]]=true});
+window.addEventListener('keyup',e=>{const map={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'throttle',ArrowDown:'brake',' ':'handbrake'};if(map[e.key])keys[map[e.key]]=false});
+})();
+</script>
+</body></html>
